@@ -15,6 +15,7 @@ import java.util.Random;
 
 public class MainActivity extends AppCompatActivity {
 
+    // 16개 보드판 칸(타일)의 ID 배열
     private final int[] tileIds = {
             R.id.tile0, R.id.tile1, R.id.tile2, R.id.tile3, R.id.tile4,
             R.id.tile5, R.id.tile6, R.id.tile7, R.id.tile8, R.id.tile9,
@@ -24,13 +25,13 @@ public class MainActivity extends AppCompatActivity {
     private ImageView[] players = new ImageView[4];
     private int[] playerPositions = {0, 0, 0, 0};
 
-    // [확장] 각 플레이어의 점수판 데이터 (초기 점수 10점으로 세팅, 감점 대비)
+    // 각 플레이어의 점수판 데이터 (초기 점수 10점 세팅)
     private int[] playerScores = {10, 10, 10, 10};
 
-    // [확장] 각 플레이어의 다음 주사위 배율 보정 변수 (기본값 1.0)
+    // 각 플레이어의 다음 주사위 배율 보정 변수 (기본값 1.0)
     private double[] playerDiceMultipliers = {1.0, 1.0, 1.0, 1.0};
 
-    // 각 플레이어의 카드 보유 여부
+    // 각 플레이어의 카드 보유 상태 관리 (보유 카드 이름 저장, 없으면 null)
     private String[] playerCards = {null, null, null, null};
 
     private int currentPlayerTurn = 0;
@@ -50,10 +51,12 @@ public class MainActivity extends AppCompatActivity {
 
         Button btnDice = findViewById(R.id.btnDice);
 
+        // 주사위 클릭 이벤트
         btnDice.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                btnDice.setEnabled(false);
+                btnDice.setEnabled(false); // 연타 방지
+
                 txtDiceVisual.animate()
                         .rotationBy(720)
                         .scaleX(1.2f).scaleY(1.2f)
@@ -67,14 +70,14 @@ public class MainActivity extends AppCompatActivity {
                                 int rawDiceValue = random.nextInt(6) + 1;
                                 int finalDiceValue = rawDiceValue;
 
-                                // [물음표 기믹 반영] 주사위 배율 보정이 걸려있다면 계산 처리
+                                // 주사위 배율 보정 처리 (물음표 기믹 반영)
                                 double multiplier = playerDiceMultipliers[currentPlayerTurn];
                                 if (multiplier != 1.0) {
                                     if (multiplier == 2.0) {
                                         finalDiceValue = rawDiceValue * 2;
                                         Toast.makeText(MainActivity.this, "✨ 주사위 값 2배 버프 적용!", Toast.LENGTH_SHORT).show();
                                     } else if (multiplier == 0.5) {
-                                        // 소수점 올림 처리 (Math.ceil)
+                                        // 소수점 올림 처리
                                         finalDiceValue = (int) Math.ceil(rawDiceValue / 2.0);
                                         Toast.makeText(MainActivity.this, "📉 주사위 값 절반 디버프 적용(올림)!", Toast.LENGTH_SHORT).show();
                                     }
@@ -89,6 +92,7 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    // 주사위 값만큼 말을 이동시키는 함수
     private void handlePlayerMove(int diceValue, Button btnDice) {
         String playerName = (currentPlayerTurn + 1) + "번 플레이어";
         Toast.makeText(this, playerName + " " + diceValue + "칸 전진!", Toast.LENGTH_SHORT).show();
@@ -98,14 +102,16 @@ public class MainActivity extends AppCompatActivity {
 
         movePlayerSmoothly(players[currentPlayerTurn], targetPos);
 
+        // 말 이동 완료 연출 시간에 맞춰 효과 체크 함수 호출
         new Handler().postDelayed(new Runnable() {
             @Override
             public void run() {
-                checkTileEffect(targetPos, btnDice);
+                checkTileEffect(targetPos, diceValue, btnDice);
             }
         }, 700);
     }
 
+    // 말을 부드럽게 좌표 이동시키는 함수
     private void movePlayerSmoothly(View player, int targetTileIndex) {
         View targetTile = findViewById(tileIds[targetTileIndex]);
         float offset = (currentPlayerTurn * 20);
@@ -115,59 +121,54 @@ public class MainActivity extends AppCompatActivity {
         player.animate().x(targetX).y(targetY).setDuration(600).start();
     }
 
-    private void checkTileEffect(int position, Button btnDice) {
-        String playerName = (currentPlayerTurn + 1) + "번 플레이어";
+    // 도착한 타일 번호별 보드게임 효과 처리
+    private void checkTileEffect(int position, int diceValue, Button btnDice) {
+        // 규칙 6: 이동 거리만큼 기본 점수 추가
+        playerScores[currentPlayerTurn] += diceValue;
 
-        // 1. [모서리 칸] 4번, 8번, 12번 = ❓ 초안의 '물음표 돌발 이벤트' 칸
-        if (position == 4 || position == 8 || position == 12) {
-            handleRandomEventTile(btnDice);
-        }
-        // 2. [사이드 칸] 6번, 14번 = 📢 캡챠 및 다크패턴 광고 칸
-        else if (position == 6 || position == 14) {
-            Toast.makeText(this, "📢 [광고/캡챠] 매크로 방지 인증 및 광고를 제거하세요!", Toast.LENGTH_LONG).show();
-            Intent intent = new Intent(this, CaptchaActivity.class);
-            startActivity(intent);
-            completeTurn(btnDice);
-        }
-        // 3. [사이드 칸] 2번, 10번 = 황금열쇠 카드 칸
-        else if (position == 2 || position == 10) {
-            handleCardTile(btnDice);
-        }
-        // 4. 보너스 점수 칸 (1, 3, 7, 11, 15번)
-        else if (position == 1 || position == 3 || position == 7 || position == 11 || position == 15) {
-            playerScores[currentPlayerTurn] += 3;
-            Toast.makeText(this, "💰 " + playerName + " 보너스 점수 +3 획득! (현재: " + playerScores[currentPlayerTurn] + "점)", Toast.LENGTH_SHORT).show();
-            completeTurn(btnDice);
-        }
-        // 5. 감점 함정 칸 (5, 9, 13번)
-        else if (position == 5 || position == 9 || position == 13) {
-            playerScores[currentPlayerTurn] = Math.max(0, playerScores[currentPlayerTurn] - 3);
-            Toast.makeText(this, "💀 " + playerName + " 함정 진입! 점수 -3 감점! (현재: " + playerScores[currentPlayerTurn] + "점)", Toast.LENGTH_SHORT).show();
-            completeTurn(btnDice);
-        }
-        // 6. 시작 칸 (0번)
-        else {
-            completeTurn(btnDice);
+        switch (position) {
+            case 0: // 시작 칸
+                playerScores[currentPlayerTurn] += 5;
+                Toast.makeText(this, "시작 칸 보너스! (+5점)", Toast.LENGTH_SHORT).show();
+                completeTurn(btnDice);
+                break;
+
+            case 1: case 3: case 5: case 11: case 15: // 점수 증가 칸
+                playerScores[currentPlayerTurn] += 3;
+                Toast.makeText(this, "💰 점수 증가 칸! (+3점)", Toast.LENGTH_SHORT).show();
+                completeTurn(btnDice);
+                break;
+
+            case 7: case 9: case 13: // 점수 감소 칸
+                playerScores[currentPlayerTurn] = Math.max(0, playerScores[currentPlayerTurn] - 3);
+                Toast.makeText(this, "💀 점수 감소 칸! (-3점)", Toast.LENGTH_SHORT).show();
+                completeTurn(btnDice);
+                break;
+
+            case 2: case 10: // 카드 칸 (황금열쇠)
+                handleCardTile(btnDice);
+                break;
+
+            case 4: case 8: case 12: // 물음표 칸
+                handleRandomEventTile(btnDice);
+                break;
+
+            case 6: case 14: // 광고 칸
+                Toast.makeText(this, "📢 광고 발생! 캡챠를 해결하세요!", Toast.LENGTH_LONG).show();
+                Intent intent = new Intent(this, CaptchaActivity.class);
+                startActivity(intent);
+                completeTurn(btnDice); // 광고 화면 진입 후 다음 진행을 위해 턴 전환
+                break;
         }
     }
 
-    // [신규 확장] ❓ 물음표 칸 10대 돌발 이벤트 핵심 알고리즘 구현
+    // ❓ 물음표 칸 돌발 이벤트 연산 로직
     private void handleRandomEventTile(Button btnDice) {
         int activePlayer = currentPlayerTurn;
         String playerName = (activePlayer + 1) + "번 플레이어";
 
-        String[] events = {
-                "🥇 1등과 점수 교환",
-                "📉 꼴등과 점수 교환",
-                "🔄 랜덤 플레이어와 위치 교환",
-                "⏩ 다음 주사위 값 2배",
-                "🐌 다음 주사위 값 절반 (소수점 올림)",
-                "💥 내 점수 +7",
-                "💔 내 점수 -7",
-                "📈 모든 플레이어 점수 2배",
-                "📉 모든 플레이어 점수 절반 (소수점 올림)",
-                "😈 나를 제외한 모든 플레이어 점수 -3"
-        };
+        // ✅ [중복 제거] res/values/arrays.xml에서 10가지 이벤트 문구 동적 로드
+        String[] events = getResources().getStringArray(R.array.random_events);
 
         int eventIdx = random.nextInt(events.length);
         String chosenEvent = events[eventIdx];
@@ -179,6 +180,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onClick(DialogInterface dialog, int which) {
 
+                // XML에 정의한 순서(Index) 기반으로 정확하게 핵심 수치 연산 처리
                 switch (eventIdx) {
                     case 0: // 1등과 점수 교환
                         int firstPlaceIdx = 0;
@@ -202,7 +204,7 @@ public class MainActivity extends AppCompatActivity {
                         Toast.makeText(MainActivity.this, "📉 꼴등(" + (lastPlaceIdx+1) + "번)과 점수가 바뀌었습니다!", Toast.LENGTH_SHORT).show();
                         break;
 
-                    case 2: // 랜덤 플레이어와 위치 교환 (말 애니메이션 연동)
+                    case 2: // 랜덤 플레이어와 위치 교환
                         int targetPlayer;
                         do {
                             targetPlayer = random.nextInt(4);
@@ -217,11 +219,11 @@ public class MainActivity extends AppCompatActivity {
                         Toast.makeText(MainActivity.this, (targetPlayer + 1) + "번 플레이어와 위치가 교체되었습니다!", Toast.LENGTH_SHORT).show();
                         break;
 
-                    case 3: // 다음 주사위 값 2배 버프 적립
+                    case 3: // 다음 주사위 값 2배 버프 축적
                         playerDiceMultipliers[activePlayer] = 2.0;
                         break;
 
-                    case 4: // 다음 주사위 값 절반 디버프 적립
+                    case 4: // 다음 주사위 값 절반 디버프 축적
                         playerDiceMultipliers[activePlayer] = 0.5;
                         break;
 
@@ -237,23 +239,23 @@ public class MainActivity extends AppCompatActivity {
                         for (int i = 0; i < 4; i++) playerScores[i] *= 2;
                         break;
 
-                    case 8: // 모든 플레이어 점수 절반 (소수점 올림)
+                    case 8: // 모든 플레이어 점수 절반 (올림)
                         for (int i = 0; i < 4; i++) {
                             playerScores[i] = (int) Math.ceil(playerScores[i] / 2.0);
                         }
                         break;
 
-                    case 9: // 나 제외 모든 플레이어 점수 -3
+                    case 9: // 나를 제외한 모든 플레이어 점수 -3
                         for (int i = 0; i < 4; i++) {
                             if (i != activePlayer) {
                                 playerScores[i] = Math.max(0, playerScores[i] - 3);
                             }
                         }
-                        Toast.makeText(MainActivity.this, "다른 플레이어들의 멘탈과 점수가 깎입니다!", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(MainActivity.this, "다른 플레이어들의 점수가 깎입니다!", Toast.LENGTH_SHORT).show();
                         break;
                 }
 
-                // 점수 로그 띄워주기 (디버깅 및 테스트용)
+                // 테스트용 콘솔 점수 출력
                 System.out.println("현재 점수 현황: " + playerScores[0] + ", " + playerScores[1] + ", " + playerScores[2] + ", " + playerScores[3]);
                 completeTurn(btnDice);
             }
@@ -262,11 +264,15 @@ public class MainActivity extends AppCompatActivity {
         builder.show();
     }
 
+    // 🃏 카드 칸 처리 로직
     private void handleCardTile(Button btnDice) {
         int playerIdx = currentPlayerTurn;
-        String[] randomCardNames = {"방어권 카드", "주사위 홀수 고정", "주사위 짝수 고정", "상대 점수 스틸"};
+
+        // ✅ [중복 제거] res/values/arrays.xml에서 카드 리스트 동적 로드
+        String[] randomCardNames = getResources().getStringArray(R.array.golden_keys);
         String newCard = randomCardNames[random.nextInt(randomCardNames.length)];
 
+        // 이미 카드를 가지고 있는 경우 교체 선택 팝업창 출력
         if (playerCards[playerIdx] != null) {
             AlertDialog.Builder builder = new AlertDialog.Builder(this);
             builder.setTitle("🃏 카드 교체 선택");
@@ -289,14 +295,16 @@ public class MainActivity extends AppCompatActivity {
             builder.setCancelable(false);
             builder.show();
         } else {
+            // 카드가 없던 상태라면 즉시 획득
             playerCards[playerIdx] = newCard;
             Toast.makeText(this, "🃏 " + (playerIdx + 1) + "번 플레이어 [" + newCard + "] 획득!", Toast.LENGTH_LONG).show();
             completeTurn(btnDice);
         }
     }
 
+    // 턴 종료 및 다음 플레이어 전환 공통 메서드
     private void completeTurn(Button btnDice) {
         currentPlayerTurn = (currentPlayerTurn + 1) % 4;
-        btnDice.setEnabled(true);
+        btnDice.setEnabled(true); // 주사위 버튼 재활성화
     }
 }
