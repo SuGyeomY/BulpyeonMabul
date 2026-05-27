@@ -9,11 +9,17 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import java.util.Random;
 
 public class MainActivity extends AppCompatActivity {
+
+    // 턴 마무리를 위한 컴포넌트 제어용 객체들
+    private ActivityResultLauncher<Intent> captchaLauncher;
+    private Button globalBtnDice;
 
     // 16개 보드판 칸(타일)의 ID 배열
     private final int[] tileIds = {
@@ -50,6 +56,21 @@ public class MainActivity extends AppCompatActivity {
         players[3] = findViewById(R.id.player4);
 
         Button btnDice = findViewById(R.id.btnDice);
+
+        // ✨ [보정 1] 캡챠 화면 복귀 후 버튼 재활성화를 위해 주사위 참조 주소를 무조건 가장 먼저 백업합니다.
+        globalBtnDice = btnDice;
+
+        // ✨ [보정 2] 긴 패키지 경로를 상단 import 구문 기반의 축약형(new ActivityResultContracts.StartActivityForResult())으로 정돈했습니다.
+        captchaLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    // 캡챠 미니게임 화면이 완전히 닫히고 돌아왔을 때만 안전하게 다음 사람으로 턴 교대!
+                    if (globalBtnDice != null) {
+                        completeTurn(globalBtnDice);
+                        Toast.makeText(this, "인증 성공! 다음 플레이어 차례입니다.", Toast.LENGTH_SHORT).show();
+                    }
+                }
+        );
 
         // 주사위 클릭 이벤트
         btnDice.setOnClickListener(new View.OnClickListener() {
@@ -155,9 +176,10 @@ public class MainActivity extends AppCompatActivity {
 
             case 6: case 14: // 광고 칸
                 Toast.makeText(this, "📢 광고 발생! 캡챠를 해결하세요!", Toast.LENGTH_LONG).show();
+
+                // 즉시 completeTurn을 하지 않고, launcher를 통해 캡챠 화면을 안전하게 오픈
                 Intent intent = new Intent(this, CaptchaActivity.class);
-                startActivity(intent);
-                completeTurn(btnDice); // 광고 화면 진입 후 다음 진행을 위해 턴 전환
+                captchaLauncher.launch(intent);
                 break;
         }
     }
@@ -167,7 +189,7 @@ public class MainActivity extends AppCompatActivity {
         int activePlayer = currentPlayerTurn;
         String playerName = (activePlayer + 1) + "번 플레이어";
 
-        // ✅ [중복 제거] res/values/arrays.xml에서 10가지 이벤트 문구 동적 로드
+        // res/values/arrays.xml에서 10가지 이벤트 문구 동적 로드
         String[] events = getResources().getStringArray(R.array.random_events);
 
         int eventIdx = random.nextInt(events.length);
@@ -268,7 +290,7 @@ public class MainActivity extends AppCompatActivity {
     private void handleCardTile(Button btnDice) {
         int playerIdx = currentPlayerTurn;
 
-        // ✅ [중복 제거] res/values/arrays.xml에서 카드 리스트 동적 로드
+        // res/values/arrays.xml에서 카드 리스트 동적 로드
         String[] randomCardNames = getResources().getStringArray(R.array.golden_keys);
         String newCard = randomCardNames[random.nextInt(randomCardNames.length)];
 
